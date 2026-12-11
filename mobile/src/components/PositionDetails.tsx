@@ -7,6 +7,8 @@ export function PositionDetails({ position, localPosition }: {
   position: PositionFix;
   localPosition?: PositionFix;
 }) {
+  const distance = localPosition ? distanceMeters(localPosition, position) : undefined;
+  const uncertainty = localPosition ? localPosition.accuracy + position.accuracy : undefined;
   const [mapUnavailable, setMapUnavailable] = useState(false);
 
   async function openMap() {
@@ -24,9 +26,11 @@ export function PositionDetails({ position, localPosition }: {
     <View style={{ gap: 4 }}>
       <Text selectable style={styles.secondary}>{formatCoordinates(position)} · GPS accuracy {formatMeters(position.accuracy)}</Text>
       <Text style={styles.secondary}>Recorded {new Date(position.capturedAt).toLocaleString()}</Text>
-      {localPosition && (
+      {distance !== undefined && uncertainty !== undefined && (
         <Text style={styles.secondary}>
-          About {formatMeters(distanceMeters(localPosition, position))} away · your GPS accuracy {formatMeters(localPosition.accuracy)}
+          {distance <= uncertainty
+            ? `Distance unclear · GPS uncertainty is about ${formatMeters(uncertainty)}`
+            : `About ${formatMeters(Math.round(distance / 5) * 5)} away · GPS uncertainty about ${formatMeters(uncertainty)}`}
         </Text>
       )}
       <Pressable accessibilityRole="link" onPress={() => void openMap()}>

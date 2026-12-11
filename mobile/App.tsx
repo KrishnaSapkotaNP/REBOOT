@@ -1,7 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect, useState } from 'react';
-import { AppState, Modal, StyleSheet, Text, View } from 'react-native';
+import { AppState, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SectionTabs, type Section } from './src/components/SectionTabs';
 import { Button, Screen, styles } from './src/components/ui';
@@ -16,6 +16,10 @@ const ACCESS_CHOICE_KEY = 'reboot.access-choice';
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(supabase ? undefined : null);
   const [choice, setChoice] = useState<AccessChoice | null>();
+  const [name, setName] = useState<string | null>();
+  const [draftName, setDraftName] = useState('');
+  const [savingName, setSavingName] = useState(false);
+  const [nameError, setNameError] = useState('');
   const [accountForm, setAccountForm] = useState(false);
   const [section, setSection] = useState<Section>('sos');
   const [haazriOpened, setHaazriOpened] = useState(false);
@@ -27,6 +31,9 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    void SecureStore.getItemAsync('reboot.display-name').catch(() => null).then(saved => {
+      if (active) setName(saved?.trim() || null);
+    });
     void SecureStore.getItemAsync(ACCESS_CHOICE_KEY).catch(() => null).then(saved => {
       if (active) {
         setChoice(current => current === undefined
@@ -82,6 +89,21 @@ export default function App() {
     useGuestAccess();
   }
 
+  async function saveName() {
+    const value = draftName.trim();
+    if (!value || savingName) return;
+    setSavingName(true);
+    setNameError('');
+    try {
+      await SecureStore.setItemAsync('reboot.display-name', value);
+      setName(value);
+    } catch {
+      setNameError('Could not save your name. Try again.');
+    } finally {
+      setSavingName(false);
+    }
+  }
+
   const restoring = choice === undefined || (choice !== 'guest' && session === undefined);
   const showFirstPrompt = choice === null && session === null;
   const signedIn = choice !== 'guest' && !!session;
@@ -89,7 +111,19 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      {restoring ? (
+      {name === undefined ? (
+        <Screen><Text style={styles.secondary}>Opening REBOOT…</Text></Screen>
+      ) : name === null ? (
+        <Screen>
+          <Text style={styles.heading}>What should we call you?</Text>
+          <Text style={styles.secondary}>Enter a display name. You can use a nickname.</Text>
+          <TextInput style={styles.input} accessibilityLabel="Display name" value={draftName}
+            onChangeText={setDraftName} maxLength={32} editable={!savingName} returnKeyType="done"
+            onSubmitEditing={() => void saveName()} />
+          <Button label="Continue" primary disabled={!draftName.trim() || savingName} onPress={() => void saveName()} />
+          {!!nameError && <Text accessibilityLiveRegion="polite" style={styles.secondary}>{nameError}</Text>}
+        </Screen>
+      ) : restoring ? (
         <Screen>
           <Text style={styles.secondary}>Opening REBOOT…</Text>
           <Button label="Do later" onPress={useGuestAccess} />
@@ -99,9 +133,12 @@ export default function App() {
       ) : (
         <>
           {/* Inactive sections are hidden, not unmounted, so the nearby relay keeps running. */}
-          <View style={[appStyles.section, section !== 'sos' && appStyles.hidden]}>
+          <View style={[appStyles.section, section === 'haazri' && appStyles.hidden]}>
             <SosScreen
               key={accountId}
+              displayName={name}
+              section={section}
+              onSectionChange={openSection}
               accountId={accountId}
               onSignOut={signedIn ? signOut : undefined}
               onOpenAccount={supabase && !signedIn ? () => {

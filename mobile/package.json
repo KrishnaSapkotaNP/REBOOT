@@ -6,7 +6,8 @@
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "postinstall": "node scripts/restore-nearby-gradle.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

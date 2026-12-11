@@ -58,7 +58,7 @@ export function HaazriScreen({ accountId }: { accountId: string }) {
   }
 
   return (
-    <Screen>
+    <Screen tabbed>
       <Text style={styles.heading}>Haazri Hisaab</Text>
       <Text style={styles.secondary}>
         Your attendance and wage diary. Entries stay on this phone and work without internet.

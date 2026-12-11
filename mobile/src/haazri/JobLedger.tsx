@@ -81,7 +81,7 @@ export function JobLedger({ store, job, onBack }: { store: HaazriStore; job: Job
   }
 
   return (
-    <Screen>
+    <Screen tabbed>
       <View style={styles.row}>
         <View style={styles.grow}>
           <Text style={styles.heading}>{job.worksite}</Text>

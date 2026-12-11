@@ -1,15 +1,17 @@
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { EmergencyComposer } from '../components/EmergencyComposer';
 import { EmergencyMessageCard } from '../components/EmergencyMessageCard';
+import { HomeWageCard } from '../components/HomeWageCard';
+import type { Section } from '../components/SectionTabs';
 import { HazardHistory } from '../components/HazardHistory';
 import { PositionDetails } from '../components/PositionDetails';
 import { Button, Screen, styles } from '../components/ui';
 import { openMessageStore } from '../mesh/MessageStore';
 import { MeshManager, type PacketStore } from '../mesh/MeshManager';
 import { startNearbyRelay } from '../mesh/NearbyRelay';
-import { isReceipt, isSosPacket, type EmergencyCategory, type MeshPacket, type SosPacket } from '../mesh/PacketVerifier';
+import { MAX_AGE_MS, isReceipt, isSosPacket, type EmergencyCategory, type MeshPacket, type SosPacket } from '../mesh/PacketVerifier';
 import { simulateRelay } from '../mesh/RelayDemo';
 import { requestLocation } from '../services/deviceLocation';
 import { lookupIndiaHazards, type HazardLookup } from '../services/indiaHazards';
@@ -17,7 +19,10 @@ import {
   distanceMeters, isRecentPosition, type PositionFix,
 } from '../utils/position';
 
-export function SosScreen({ accountId, onSignOut, onOpenAccount }: {
+export function SosScreen({ displayName, section, onSectionChange, accountId, onSignOut, onOpenAccount }: {
+  displayName: string;
+  section: Section;
+  onSectionChange: (section: Section) => void;
   accountId: string;
   onSignOut?: () => Promise<void>;
   onOpenAccount?: () => void;
@@ -289,95 +294,206 @@ export function SosScreen({ accountId, onSignOut, onOpenAccount }: {
     return [{ peerId, fix, distance }];
   }).sort((a, b) => (a.distance ?? 0) - (b.distance ?? 0));
 
+
+  const latest = outgoing[0];
+  const latestStatus = latest
+    ? receipts.has(latest.id)
+      ? 'Volunteer acknowledged'
+      : now >= latest.createdAt + MAX_AGE_MS ? 'Relay window ended' : 'Waiting for a volunteer'
+    : 'No SOS messages sent';
+  const relayState = Platform.OS !== 'android'
+    ? 'Android relay'
+    : relayOn ? 'Offline mesh active' : 'Offline mesh paused';
+  const feedback = status ? <Text accessibilityLiveRegion="polite" style={styles.secondary}>{status}</Text> : null;
+
   return (
-    <Screen>
-      <Text style={styles.heading}>Offline SOS</Text>
-      <View style={styles.panel}>
-        <EmergencyComposer ready={!!store} busy={busy} onSend={sendSos} />
-        <Button label="Get my GPS location" onPress={() => void getMyLocation()} disabled={busy} />
-        {currentFix && <PositionDetails position={currentFix} />}
-      </View>
-      {status ? <Text accessibilityLiveRegion="polite" style={styles.secondary}>{status}</Text> : null}
-
-      {volunteerInbox ? (
-        <>
-          <View style={styles.row}>
-            <Text style={styles.heading}>Volunteer inbox</Text>
-            <Button label="Close" onPress={() => setVolunteerInbox(false)} disabled={busy} />
+    <>
+      <View style={section === 'sos' ? dashboard.page : dashboard.hidden}>
+        <Screen tabbed header={
+          <View style={dashboard.header}>
+            <View style={dashboard.brand}>
+              <Text accessible={false} style={dashboard.brandIcon}>⌂</Text>
+              <Text style={dashboard.brandLabel}>REBOOT</Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Profile and help for ${displayName}`}
+              onPress={() => onSectionChange('help')}
+              style={({ pressed }) => [dashboard.profile, pressed && styles.dim]}
+            >
+              <Text numberOfLines={1} style={dashboard.profileName}>{displayName}</Text>
+            </Pressable>
           </View>
-          {!incoming.length && <Text style={styles.secondary}>Waiting for nearby emergency messages.</Text>}
-          {incoming.map(packet => (
-            <EmergencyMessageCard
-              key={packet.id}
-              packet={packet}
-              receipt={receipts.get(packet.id)}
-              now={now}
-              position={currentFix}
-              busy={busy}
-              onAcknowledge={() => void acknowledge(packet)}
-            />
-          ))}
-        </>
-      ) : (
-        <Button label="Open volunteer inbox" onPress={() => void openVolunteerInbox()} disabled={busy || !store} />
-      )}
+        }>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint="Opens nearby relay controls"
+            onPress={() => onSectionChange('relay')}
+            style={({ pressed }) => [dashboard.meshCard, pressed && styles.dim]}
+          >
+            <View style={dashboard.meshRow}>
+              <View style={[dashboard.dot, relayOn && dashboard.dotActive]} />
+              <Text style={[dashboard.meshTitle, relayOn && dashboard.meshLive, styles.grow]}>{relayState}</Text>
+              <Text style={dashboard.chevron}>›</Text>
+            </View>
+            <Text style={dashboard.meshDetail}>
+              {relayOn ? `${peerIds.length} connected ${peerIds.length === 1 ? 'phone' : 'phones'}` : 'Open relay controls'}
+            </Text>
+          </Pressable>
 
-      {Platform.OS === 'android' && (
-        <>
-          <Text style={styles.heading}>Nearby devices</Text>
+          <View style={[styles.panel, dashboard.sosCard]}>
+            <Text accessibilityRole="header" style={dashboard.emergency}>Emergency SOS</Text>
+            <EmergencyComposer ready={!!store} busy={busy} onSend={sendSos} />
+            {feedback}
+          </View>
+
+          {section === 'sos' && <HomeWageCard accountId={accountId} onOpen={() => onSectionChange('haazri')} />}
+
           <View style={styles.panel}>
-            <Button
-              label={relayOn ? 'Stop nearby relay' : 'Start nearby relay'}
-              onPress={() => void toggleRelay()}
-              disabled={!store || busy}
-            />
-            {relayOn && (
-              <>
-                <Text style={styles.secondary}>{peerIds.length} connected</Text>
-                <Button
-                  label="Send my current location to peers"
-                  onPress={() => void shareNearbyLocation()}
-                  disabled={busy || peerIds.length === 0}
-                />
-                {peerIds.length > 0 && nearbyPositions.length === 0 &&
-                  <Text style={styles.secondary}>Waiting for a recent location from a connected device.</Text>}
-                {nearbyPositions.length > 0 && !currentFix &&
-                  <Button label="Use my location to estimate distance" onPress={() => void getMyLocation()} disabled={busy} />}
-                {nearbyPositions.map(({ peerId, fix }) => (
-                  <View key={peerId}>
-                    <Text style={styles.label}>Device {peerId}</Text>
-                    <PositionDetails position={fix} localPosition={currentFix} />
-                  </View>
-                ))}
-              </>
-            )}
+            <Text accessibilityRole="header" style={styles.label}>Recovery &amp; support</Text>
+            <View style={dashboard.supportRow}>
+              <View style={[dashboard.dot, latest && receipts.has(latest.id) && dashboard.dotActive]} />
+              <Text style={[styles.secondary, styles.grow]}>{latestStatus}</Text>
+            </View>
+            <Button label="View SOS activity" onPress={() => onSectionChange('relay')} />
           </View>
-        </>
-      )}
-
-      <Text style={styles.heading}>Sent messages</Text>
-      {!outgoing.length && <Text style={styles.secondary}>No messages queued yet.</Text>}
-      {outgoing.map(packet => (
-        <EmergencyMessageCard
-          key={packet.id}
-          packet={packet}
-          receipt={receipts.get(packet.id)}
-          now={now}
-          busy={busy}
-        />
-      ))}
-      {outgoing.length > 0 && <Button label="Simulate two-hop relay" onPress={() => void runDemo()} disabled={busy} />}
-
-      <Text style={styles.heading}>Local hazard history</Text>
-      <View style={styles.panel}>
-        <Text style={styles.secondary}>Use your location to check which hazards have been recorded repeatedly in your area in India.</Text>
-        <Button label="Use my location" onPress={() => void checkHazards()} disabled={busy || checkingHazards} />
-        {locationStatus ? <Text accessibilityLiveRegion="polite" style={styles.secondary}>{locationStatus}</Text> : null}
-        {hazards && <HazardHistory result={hazards} />}
+          <View style={dashboard.shortcuts}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => onSectionChange('help')}
+              style={({ pressed }) => [styles.panel, dashboard.shortcut, pressed && styles.dim]}
+            >
+              <Text style={dashboard.shortcutLabel}>Profile &amp; help</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy || !store}
+              onPress={() => { onSectionChange('relay'); void openVolunteerInbox(); }}
+              style={({ pressed }) => [styles.panel, dashboard.shortcut, (pressed || busy || !store) && styles.dim]}
+            >
+              <Text style={dashboard.shortcutLabel}>Volunteer inbox</Text>
+            </Pressable>
+          </View>
+        </Screen>
       </View>
 
-      {onOpenAccount && <Button label="Sign in or create an account" onPress={onOpenAccount} disabled={busy} />}
-      {onSignOut && <Button label="Sign out" onPress={() => void leave()} disabled={busy} />}
-    </Screen>
+      {section === 'relay' && (
+        <Screen tabbed>
+          <Text accessibilityRole="header" style={styles.heading}>SOS Relay</Text>
+          {feedback}
+          {Platform.OS === 'android' ? (
+            <View style={styles.panel}>
+              <Text style={styles.label}>{relayState}</Text>
+              <Button
+                label={relayOn ? 'Stop nearby relay' : 'Start nearby relay'}
+                onPress={() => void toggleRelay()}
+                disabled={!store || busy}
+              />
+              {relayOn && (
+                <>
+                  <Text style={styles.secondary}>{peerIds.length} connected {peerIds.length === 1 ? 'phone' : 'phones'}</Text>
+                  <Button
+                    label="Share my location with nearby phones"
+                    onPress={() => void shareNearbyLocation()}
+                    disabled={busy || peerIds.length === 0}
+                  />
+                  {peerIds.length > 0 && nearbyPositions.length === 0 &&
+                    <Text style={styles.secondary}>Waiting for a recent location from a connected phone.</Text>}
+                  {nearbyPositions.length > 0 && !currentFix &&
+                    <Button label="Use my location to estimate distance" onPress={() => void getMyLocation()} disabled={busy} />}
+                  {nearbyPositions.map(({ peerId, fix }) => (
+                    <View key={peerId}>
+                      <Text style={styles.label}>Device {peerId}</Text>
+                      <PositionDetails position={fix} localPosition={currentFix} />
+                    </View>
+                  ))}
+                </>
+              )}
+            </View>
+          ) : (
+            <Text style={styles.secondary}>Nearby relay is available on Android.</Text>
+          )}
+
+          {volunteerInbox ? (
+            <>
+              <View style={styles.row}>
+                <Text accessibilityRole="header" style={[styles.label, styles.grow]}>Volunteer inbox</Text>
+                <Button label="Close inbox" onPress={() => setVolunteerInbox(false)} disabled={busy} />
+              </View>
+              {!incoming.length && <Text style={styles.secondary}>Waiting for nearby emergency messages.</Text>}
+              {incoming.map(packet => (
+                <EmergencyMessageCard
+                  key={packet.id}
+                  packet={packet}
+                  receipt={receipts.get(packet.id)}
+                  now={now}
+                  position={currentFix}
+                  busy={busy}
+                  onAcknowledge={() => void acknowledge(packet)}
+                />
+              ))}
+            </>
+          ) : (
+            <Button label="Open volunteer inbox" onPress={() => void openVolunteerInbox()} disabled={busy || !store} />
+          )}
+
+          <Text accessibilityRole="header" style={styles.label}>Sent messages</Text>
+          {!outgoing.length && <Text style={styles.secondary}>No messages queued yet.</Text>}
+          {outgoing.map(packet => (
+            <EmergencyMessageCard key={packet.id} packet={packet} receipt={receipts.get(packet.id)} now={now} busy={busy} />
+          ))}
+          {outgoing.length > 0 && <Button label="Simulate two-hop relay" onPress={() => void runDemo()} disabled={busy} />}
+        </Screen>
+      )}
+
+      {section === 'help' && (
+        <Screen tabbed>
+          <Text accessibilityRole="header" style={styles.heading}>Profile &amp; help</Text>
+          <View style={styles.panel}>
+            <Text style={styles.label}>{displayName}</Text>
+            {onOpenAccount && <Button label="Sign in or create an account" onPress={onOpenAccount} disabled={busy} />}
+            {onSignOut && <Button label="Sign out" onPress={() => void leave()} disabled={busy} />}
+          </View>
+          {feedback}
+          <View style={styles.panel}>
+            <Text accessibilityRole="header" style={styles.label}>My location</Text>
+            <Button label="Check my GPS location" onPress={() => void getMyLocation()} disabled={busy} />
+            {currentFix && <PositionDetails position={currentFix} />}
+          </View>
+          <View style={styles.panel}>
+            <Text accessibilityRole="header" style={styles.label}>Local hazard history</Text>
+            <Text style={styles.secondary}>See which hazards have been recorded repeatedly in your area in India.</Text>
+            <Button label="Check hazards near me" onPress={() => void checkHazards()} disabled={busy || checkingHazards} />
+            {locationStatus ? <Text accessibilityLiveRegion="polite" style={styles.secondary}>{locationStatus}</Text> : null}
+            {hazards && <HazardHistory result={hazards} />}
+          </View>
+        </Screen>
+      )}
+    </>
   );
 }
+
+const dashboard = StyleSheet.create({
+  page: { flex: 1 },
+  hidden: { display: 'none' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 60, paddingHorizontal: 16, paddingVertical: 8, gap: 10 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  brandIcon: { color: '#A8BED2', fontSize: 28, lineHeight: 32 },
+  brandLabel: { color: '#F5F8FF', fontSize: 21, fontWeight: '900', letterSpacing: 0.6 },
+  profile: { flexShrink: 1, minHeight: 44, paddingHorizontal: 12, paddingVertical: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: '#233447', borderColor: '#4B5F75', borderWidth: 1, borderRadius: 24 },
+  profileName: { color: '#E0EAF8', fontSize: 13, fontWeight: '700' },
+  meshCard: { borderRadius: 13, borderWidth: 1, borderColor: '#337C7C', backgroundColor: '#17353E', paddingHorizontal: 14, paddingVertical: 9, gap: 1 },
+  meshRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#ABBCDA' },
+  dotActive: { backgroundColor: '#54E0C8' },
+  meshTitle: { color: '#E1EDF5', fontSize: 16, fontWeight: '800' },
+  meshLive: { color: '#6DE6D2' },
+  meshDetail: { paddingLeft: 18, color: '#B0C6CF', fontSize: 13, lineHeight: 19 },
+  chevron: { color: '#8CCBC7', fontSize: 26, lineHeight: 27 },
+  sosCard: { borderColor: '#5B414C', backgroundColor: '#202A3B' },
+  emergency: { color: '#FFA096', fontSize: 21, fontWeight: '900', textAlign: 'center' },
+  supportRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  shortcuts: { flexDirection: 'row', gap: 9 },
+  shortcut: { flex: 1, minHeight: 49, padding: 10, justifyContent: 'center' },
+  shortcutLabel: { color: '#E1EBFA', fontSize: 14, fontWeight: '700', textAlign: 'center' },
+});
