@@ -61,6 +61,8 @@ export function JobLedger({ store, job, onBack }: { store: HaazriStore; job: Job
     return (
       <ShiftCamera
         title={draft.stage === 'start' ? 'Start of shift: take site photo' : 'End of shift: take site photo'}
+        stampLabel={draft.stage === 'start' ? 'Shift start' : 'Shift end'}
+        site={job.worksite}
         onCaptured={capture => setDraft(current => {
           if (current.stage === 'start') {
             // Retaking the start keeps the end photo, if there is one, and goes back to review.

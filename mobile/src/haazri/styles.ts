@@ -21,4 +21,8 @@ export const haazriStyles = StyleSheet.create({
   photo: { width: 84, height: 112, borderRadius: 10, backgroundColor: '#000' },
   photoRow: { flexDirection: 'row', gap: 10 },
   speakBox: { gap: 8 },
+  stampFrame: { width: '100%', backgroundColor: '#000', overflow: 'hidden' },
+  stampBar: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 10, gap: 2, backgroundColor: 'rgba(0, 0, 0, 0.6)' },
+  stampTitle: { color: '#f8c77a', fontSize: 15, fontWeight: '800' },
+  stampText: { color: '#ffffff', fontSize: 13, fontWeight: '600' },
 });
