@@ -36,12 +36,12 @@ export function managedVoiceRoutes(db, secret) {
     const body = req.body ?? {};
     const candidate = [body.metadata?.call_sid, body.external_id, body.session_id]
       .find(value => typeof value === 'string' && platformId.test(value));
-    const callId = checkedId(candidate);
     const contact = typeof body.contact_uri === 'string' ? body.contact_uri.replace(/^tel:/i, '') : '';
     res.json({
+      method: 'POST',
       http_code: 200,
       response: { data: { session_constants: {
-        reboot_call_id: callId,
+        ...(candidate ? { reboot_call_id: candidate } : {}),
         reboot_caller_phone: normalizePhone(contact) ?? '',
       } } },
     });
