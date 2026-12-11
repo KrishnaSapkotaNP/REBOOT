@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import { readRequest, RequestError } from '../services/relief.js';
 
@@ -39,6 +39,7 @@ export function managedVoiceRoutes(db, secret) {
     const contact = typeof body.contact_uri === 'string' ? body.contact_uri.replace(/^tel:/i, '') : '';
     res.json({
       method: 'POST',
+      request_id: randomUUID(),
       http_code: 200,
       response: { data: { session_constants: {
         ...(candidate ? { reboot_call_id: candidate } : {}),
