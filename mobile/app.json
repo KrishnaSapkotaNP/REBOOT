@@ -3,8 +3,13 @@
     "name": "REBOOT",
     "slug": "reboot",
     "version": "0.1.0",
+    "icon": "./assets/reboot/icon.png",
     "android": {
       "package": "com.reboot.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/reboot/adaptive-icon.png",
+        "backgroundColor": "#12212A"
+      },
       "permissions": [
         "android.permission.ACCESS_WIFI_STATE",
         "android.permission.CHANGE_WIFI_STATE",

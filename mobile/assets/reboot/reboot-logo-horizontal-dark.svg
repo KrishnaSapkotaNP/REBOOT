@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1900 520" width="1900" height="520">
+  <title>REBOOT</title>
+  <rect width="1900" height="520" fill="#101A20"/>
+  <g transform="translate(60 60) scale(0.390625)">
+    <rect width="1024" height="1024" rx="232" fill="#12212A"/>
+    <path d="M678.3 274.4 A290 290 0 1 1 345.7 274.4" fill="none" stroke="#F8C77A" stroke-width="84" stroke-linecap="round"/>
+    <path d="M368 400 L512 266 L656 400 M418 362 V640 H606 V362" fill="none" stroke="#F4F7F6" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="480" y="520" width="64" height="92" rx="12" fill="#F8C77A"/>
+  </g>
+  <text x="520" y="270" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="176" font-weight="800" letter-spacing="22" fill="#F4F7F6">REBOOT</text>
+  <text x="526" y="372" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="58" font-weight="600" letter-spacing="1" fill="#AFBEC2">Fault tolerance for human livelihoods</text>
+</svg>
