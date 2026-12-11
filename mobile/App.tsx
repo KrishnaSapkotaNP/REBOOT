@@ -1,9 +1,11 @@
 import type { Session } from '@supabase/supabase-js';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect, useState } from 'react';
-import { AppState, Modal, Text } from 'react-native';
+import { AppState, Modal, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SectionTabs, type Section } from './src/components/SectionTabs';
 import { Button, Screen, styles } from './src/components/ui';
+import { HaazriScreen } from './src/haazri/HaazriScreen';
 import { AuthScreen } from './src/screens/AuthScreen';
 import { SosScreen } from './src/screens/SosScreen';
 import { supabase } from './src/services/auth';
@@ -15,6 +17,13 @@ export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(supabase ? undefined : null);
   const [choice, setChoice] = useState<AccessChoice | null>();
   const [accountForm, setAccountForm] = useState(false);
+  const [section, setSection] = useState<Section>('sos');
+  const [haazriOpened, setHaazriOpened] = useState(false);
+
+  function openSection(value: Section) {
+    if (value === 'haazri') setHaazriOpened(true);
+    setSection(value);
+  }
 
   useEffect(() => {
     let active = true;
@@ -89,15 +98,24 @@ export default function App() {
         <AuthScreen onSignedIn={useAccount} onLater={useGuestAccess} />
       ) : (
         <>
-          <SosScreen
-            key={accountId}
-            accountId={accountId}
-            onSignOut={signedIn ? signOut : undefined}
-            onOpenAccount={supabase && !signedIn ? () => {
-              if (session) useAccount(session);
-              else setAccountForm(true);
-            } : undefined}
-          />
+          {/* Inactive sections are hidden, not unmounted, so the nearby relay keeps running. */}
+          <View style={[appStyles.section, section !== 'sos' && appStyles.hidden]}>
+            <SosScreen
+              key={accountId}
+              accountId={accountId}
+              onSignOut={signedIn ? signOut : undefined}
+              onOpenAccount={supabase && !signedIn ? () => {
+                if (session) useAccount(session);
+                else setAccountForm(true);
+              } : undefined}
+            />
+          </View>
+          {haazriOpened && (
+            <View style={[appStyles.section, section !== 'haazri' && appStyles.hidden]}>
+              <HaazriScreen key={accountId} accountId={accountId} />
+            </View>
+          )}
+          <SectionTabs value={section} onChange={openSection} />
           {accountForm && (
             <Modal onRequestClose={() => setAccountForm(false)}>
               <SafeAreaProvider>
@@ -110,3 +128,8 @@ export default function App() {
     </SafeAreaProvider>
   );
 }
+
+const appStyles = StyleSheet.create({
+  section: { flex: 1 },
+  hidden: { display: 'none' },
+});
