@@ -4,7 +4,8 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { Button, Screen, styles } from '../components/ui';
 import { openHaazriStore, type HaazriStore } from './HaazriStore';
 import { JobLedger } from './JobLedger';
-import { calculateBalance, formatRupees, parseRupees, type Balance, type Job } from './ledger';
+import { calculateBalance, extractNumber, formatRupees, parseRupees, type Balance, type Job } from './ledger';
+import { SpeakButton } from './SpeakButton';
 import { haazriStyles } from './styles';
 
 type JobSummary = { job: Job; balance: Balance };
@@ -77,6 +78,11 @@ export function HaazriScreen({ accountId }: { accountId: string }) {
             <View style={styles.grow}>
               <Text style={styles.label}>{job.worksite}</Text>
               <Text style={styles.secondary}>{job.contractor} · {formatRupees(job.dailyRatePaise)}/day</Text>
+              {job.plannedDays !== null && (
+                <Text style={styles.secondary}>
+                  {balance.daysWorked} of {job.plannedDays} planned days worked
+                </Text>
+              )}
             </View>
             <View style={haazriStyles.alignEnd}>
               <Text style={haazriStyles.amount}>{formatRupees(balance.owedPaise)}</Text>
@@ -99,6 +105,7 @@ function AddJob({ store, onAdded }: { store: HaazriStore; onAdded: (id: string) 
   const [worksite, setWorksite] = useState('');
   const [contractor, setContractor] = useState('');
   const [rate, setRate] = useState('');
+  const [days, setDays] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   // One ID per job being added, so a double tap or retry cannot create two jobs.
@@ -107,18 +114,26 @@ function AddJob({ store, onAdded }: { store: HaazriStore; onAdded: (id: string) 
   async function save() {
     if (busy) return;
     const ratePaise = parseRupees(rate);
+    const plannedDays = Number(days.trim());
     if (!worksite.trim()) return setError('Enter the worksite.');
     if (!contractor.trim()) return setError('Enter the contractor name.');
     if (!ratePaise) return setError('Enter the agreed daily rate in rupees, for example 600.');
+    if (!days.trim()) return setError('Enter the number of planned days, for example 30.');
+    if (!Number.isInteger(plannedDays) || plannedDays < 1) {
+      return setError('Planned days must be a whole number, for example 30.');
+    }
     setBusy(true);
     setError('');
     try {
       const id = pendingId.current;
-      await store.addJob({ id, worksite: worksite.trim(), contractor: contractor.trim(), dailyRatePaise: ratePaise });
+      await store.addJob({
+        id, worksite: worksite.trim(), contractor: contractor.trim(), dailyRatePaise: ratePaise, plannedDays,
+      });
       pendingId.current = randomUUID();
       setWorksite('');
       setContractor('');
       setRate('');
+      setDays('');
       await onAdded(id);
     } catch {
       setError('Could not save the job. Try again.');
@@ -138,6 +153,7 @@ function AddJob({ store, onAdded }: { store: HaazriStore; onAdded: (id: string) 
         onChangeText={setWorksite}
         accessibilityLabel="Worksite"
       />
+      <SpeakButton label="Speak worksite" onTranscript={setWorksite} />
       <TextInput
         style={styles.input}
         placeholder="Contractor name"
@@ -155,7 +171,26 @@ function AddJob({ store, onAdded }: { store: HaazriStore; onAdded: (id: string) 
         keyboardType="decimal-pad"
         accessibilityLabel="Agreed daily rate in rupees"
       />
-      {error ? <Text accessibilityLiveRegion="polite" style={haazriStyles.error}>{error}</Text> : null}
+      <SpeakButton label="Speak daily rate" onTranscript={text => {
+        const number = extractNumber(text);
+        if (number) setRate(number);
+        else setError('Could not hear a number for the rate. Type it instead.');
+      }} />
+      <TextInput
+        style={styles.input}
+        placeholder="Planned days, e.g. 30"
+        placeholderTextColor={haazriStyles.placeholder.color}
+        value={days}
+        onChangeText={setDays}
+        keyboardType="number-pad"
+        accessibilityLabel="Planned number of days"
+      />
+      <SpeakButton label="Speak planned days" onTranscript={text => {
+        const number = extractNumber(text);
+        if (number) setDays(number);
+        else setError('Could not hear a number of days. Type it instead.');
+      }} />
+      {error ?<Text accessibilityLiveRegion="polite" style={haazriStyles.error}>{error}</Text> : null}
       <Button label="Save job" primary onPress={() => void save()} disabled={busy} />
     </View>
   );

@@ -21,12 +21,20 @@
     "plugins": [
       "expo-nearby-connections",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow REBOOT to take a live site photo when you start and end a work shift.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-location",
         {
           "locationWhenInUsePermission": "Allow REBOOT to check local hazard history and include a location when you choose to share it."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-speech-recognition"
     ],
     "extra": {
       "eas": {
