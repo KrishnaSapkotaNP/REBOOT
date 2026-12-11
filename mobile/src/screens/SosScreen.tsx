@@ -1,11 +1,12 @@
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { EmergencyComposer } from '../components/EmergencyComposer';
 import { EmergencyMessageCard } from '../components/EmergencyMessageCard';
 import { HomeWageCard } from '../components/HomeWageCard';
 import type { Section } from '../components/SectionTabs';
 import { HazardHistory } from '../components/HazardHistory';
+import { ProxyComposer } from '../components/ProxyComposer';
 import { PositionDetails } from '../components/PositionDetails';
 import { Button, Screen, styles } from '../components/ui';
 import { openMessageStore } from '../mesh/MessageStore';
@@ -14,16 +15,18 @@ import { startNearbyRelay } from '../mesh/NearbyRelay';
 import { MAX_AGE_MS, isReceipt, isSosPacket, type EmergencyCategory, type MeshPacket, type SosPacket } from '../mesh/PacketVerifier';
 import { simulateRelay } from '../mesh/RelayDemo';
 import { requestLocation } from '../services/deviceLocation';
+import { callHelpline, forwardProxyReport, helplineNumber, readProxyMessage, reliefDeskUrl } from '../services/reliefDesk';
 import { lookupIndiaHazards, type HazardLookup } from '../services/indiaHazards';
 import {
   distanceMeters, isRecentPosition, type PositionFix,
 } from '../utils/position';
 
-export function SosScreen({ displayName, section, onSectionChange, accountId, onSignOut, onOpenAccount }: {
+export function SosScreen({ displayName, section, onSectionChange, accountId, reliefToken, onSignOut, onOpenAccount }: {
   displayName: string;
   section: Section;
   onSectionChange: (section: Section) => void;
   accountId: string;
+  reliefToken?: string;
   onSignOut?: () => Promise<void>;
   onOpenAccount?: () => void;
 }) {
@@ -39,6 +42,8 @@ export function SosScreen({ displayName, section, onSectionChange, accountId, on
   const [locationStatus, setLocationStatus] = useState('');
   const [checkingHazards, setCheckingHazards] = useState(false);
   const [volunteerInbox, setVolunteerInbox] = useState(false);
+  const [proxyOpen, setProxyOpen] = useState(false);
+  const [forwarded, setForwarded] = useState<Set<string>>(() => new Set());
   const [now, setNow] = useState(Date.now);
   const relay = useRef<Awaited<ReturnType<typeof startNearbyRelay>> | null>(null);
   const active = useRef(false);
@@ -283,6 +288,28 @@ export function SosScreen({ displayName, section, onSectionChange, accountId, on
     }
   }
 
+  async function dialHelpline() {
+    try {
+      await callHelpline();
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Could not open the phone dialer.');
+    }
+  }
+
+  async function sendToDesk(packet: SosPacket) {
+    if (!reliefToken || busy) return;
+    setBusy(true);
+    try {
+      await forwardProxyReport(packet, reliefToken);
+      setForwarded(previous => new Set(previous).add(packet.id));
+      setStatus('Proxy report saved in the relief desk.');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Could not send the proxy report.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const outgoing = packets.filter(isSosPacket).filter(item => item.hops === 0);
   const incoming = packets.filter(isSosPacket).filter(item => item.hops > 0);
   const receipts = new Map(packets.filter(isReceipt).map(receipt => [receipt.sosId, receipt]));
@@ -349,13 +376,22 @@ export function SosScreen({ displayName, section, onSectionChange, accountId, on
 
           {section === 'sos' && <HomeWageCard accountId={accountId} onOpen={() => onSectionChange('haazri')} />}
 
-          <View style={styles.panel}>
-            <Text accessibilityRole="header" style={styles.label}>Recovery &amp; support</Text>
-            <View style={dashboard.supportRow}>
-              <View style={[dashboard.dot, latest && receipts.has(latest.id) && dashboard.dotActive]} />
-              <Text style={[styles.secondary, styles.grow]}>{latestStatus}</Text>
+          <View style={dashboard.supportCards}>
+            <View style={[styles.panel, dashboard.supportCard]}>
+              <Text accessibilityRole="header" style={styles.label}>Relief &amp; recovery</Text>
+              <View style={dashboard.supportRow}>
+                <View style={[dashboard.dot, latest && receipts.has(latest.id) && dashboard.dotActive]} />
+                <Text style={[styles.secondary, styles.grow]}>{latestStatus}</Text>
+              </View>
+              <Button label="View recovery" onPress={() => onSectionChange('recovery')} />
             </View>
-            <Button label="View SOS activity" onPress={() => onSectionChange('relay')} />
+            <View style={[styles.panel, dashboard.supportCard]}>
+              <Text accessibilityRole="header" style={styles.label}>Helpline &amp; proxy</Text>
+              {helplineNumber
+                ? <Button label="Call REBOOT helpline" onPress={() => void dialHelpline()} />
+                : <Text style={styles.secondary}>Helpline setup pending</Text>}
+              <Button label="Local volunteer proxy" onPress={() => { setProxyOpen(true); onSectionChange('recovery'); }} />
+            </View>
           </View>
           <View style={dashboard.shortcuts}>
             <Pressable
@@ -422,15 +458,23 @@ export function SosScreen({ displayName, section, onSectionChange, accountId, on
               </View>
               {!incoming.length && <Text style={styles.secondary}>Waiting for nearby emergency messages.</Text>}
               {incoming.map(packet => (
-                <EmergencyMessageCard
-                  key={packet.id}
-                  packet={packet}
-                  receipt={receipts.get(packet.id)}
-                  now={now}
-                  position={currentFix}
-                  busy={busy}
-                  onAcknowledge={() => void acknowledge(packet)}
-                />
+                <View key={packet.id} style={dashboard.inboxItem}>
+                  <EmergencyMessageCard
+                    packet={packet}
+                    receipt={receipts.get(packet.id)}
+                    now={now}
+                    position={currentFix}
+                    busy={busy}
+                    onAcknowledge={() => void acknowledge(packet)}
+                  />
+                  {reliefDeskUrl && reliefToken && readProxyMessage(packet.message) && (
+                    <Button
+                      label={forwarded.has(packet.id) ? 'Sent to relief desk' : 'Forward proxy report to relief desk'}
+                      onPress={() => void sendToDesk(packet)}
+                      disabled={busy || forwarded.has(packet.id)}
+                    />
+                  )}
+                </View>
               ))}
             </>
           ) : (
@@ -443,6 +487,28 @@ export function SosScreen({ displayName, section, onSectionChange, accountId, on
             <EmergencyMessageCard key={packet.id} packet={packet} receipt={receipts.get(packet.id)} now={now} busy={busy} />
           ))}
           {outgoing.length > 0 && <Button label="Simulate two-hop relay" onPress={() => void runDemo()} disabled={busy} />}
+        </Screen>
+      )}
+
+      {section === 'recovery' && (
+        <Screen tabbed>
+          <Text accessibilityRole="header" style={styles.heading}>Relief &amp; recovery</Text>
+          {feedback}
+          <View style={styles.panel}>
+            <Text accessibilityRole="header" style={styles.label}>Get help</Text>
+            {helplineNumber && <Button label="Call REBOOT helpline" onPress={() => void dialHelpline()} />}
+            <Button label={proxyOpen ? 'Close proxy report' : 'Report for someone else'}
+              onPress={() => setProxyOpen(!proxyOpen)} disabled={busy} />
+            {reliefDeskUrl && <Button label="Open staff relief desk" onPress={() => {
+              void Linking.openURL(reliefDeskUrl).catch(() => setStatus('Could not open the relief desk.'));
+            }} />}
+          </View>
+          {proxyOpen && <ProxyComposer ready={!!store} busy={busy} onSend={message => sendSos('other', message, false)} />}
+          <Text accessibilityRole="header" style={styles.label}>My SOS and proxy reports</Text>
+          {!outgoing.length && <Text style={styles.secondary}>No reports saved on this phone.</Text>}
+          {outgoing.map(packet => (
+            <EmergencyMessageCard key={packet.id} packet={packet} receipt={receipts.get(packet.id)} now={now} busy={busy} />
+          ))}
         </Screen>
       )}
 
@@ -492,6 +558,9 @@ const dashboard = StyleSheet.create({
   chevron: { color: '#8CCBC7', fontSize: 26, lineHeight: 27 },
   sosCard: { borderColor: '#5B414C', backgroundColor: '#202A3B' },
   emergency: { color: '#FFA096', fontSize: 21, fontWeight: '900', textAlign: 'center' },
+  supportCards: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
+  supportCard: { flexGrow: 1, flexBasis: 146, minWidth: 0 },
+  inboxItem: { gap: 7 },
   supportRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   shortcuts: { flexDirection: 'row', gap: 9 },
   shortcut: { flex: 1, minHeight: 49, padding: 10, justifyContent: 'center' },

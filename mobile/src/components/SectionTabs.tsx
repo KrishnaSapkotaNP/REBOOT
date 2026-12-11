@@ -1,12 +1,13 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-export type Section = 'sos' | 'haazri' | 'relay' | 'help';
+export type Section = 'sos' | 'haazri' | 'relay' | 'recovery' | 'help';
 
 const sections: { value: Section; label: string; icon: string }[] = [
   { value: 'sos', label: 'Home', icon: '⌂' },
   { value: 'haazri', label: 'Wage Ledger', icon: '▤' },
   { value: 'relay', label: 'SOS Relay', icon: '◎' },
+  { value: 'recovery', label: 'Recovery', icon: '↻' },
   { value: 'help', label: 'Profile / Help', icon: '◉' },
 ];
 

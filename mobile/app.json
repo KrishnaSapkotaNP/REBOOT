@@ -3,8 +3,13 @@
     "name": "REBOOT",
     "slug": "reboot",
     "version": "0.1.0",
+    "icon": "./assets/reboot/icon.png",
     "android": {
       "package": "com.reboot.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/reboot/adaptive-icon.png",
+        "backgroundColor": "#12212A"
+      },
       "permissions": [
         "android.permission.ACCESS_WIFI_STATE",
         "android.permission.CHANGE_WIFI_STATE",
@@ -21,12 +26,20 @@
     "plugins": [
       "expo-nearby-connections",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow REBOOT to take a live site photo when you start and end a work shift.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-location",
         {
           "locationWhenInUsePermission": "Allow REBOOT to check local hazard history and include a location when you choose to share it."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-speech-recognition"
     ],
     "extra": {
       "eas": {

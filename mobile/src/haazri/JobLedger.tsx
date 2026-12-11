@@ -1,13 +1,17 @@
 import { randomUUID } from 'expo-crypto';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Text, TextInput, View } from 'react-native';
+import { Alert, Image, Text, TextInput, View } from 'react-native';
 import { Button, Screen, styles } from '../components/ui';
 import type { HaazriStore } from './HaazriStore';
+import { SpeakButton } from './SpeakButton';
 import {
-  addDays, calculateBalance, formatDays, formatRupees, isDateKey, openAdvances, parseRupees,
-  supersededIds, toDateKey, type AttendanceEntry, type DayType, type Job, type MoneyEntry, type MoneyKind,
+  addDays, calculateBalance, extractNumber, formatDays, formatRupees, isDateKey, openAdvances, parseRupees,
+  supersededIds, toDateKey, type AttendanceEntry, type DayType, type Job, type MoneyEntry, type MoneyKind, type ShiftCapture,
 } from './ledger';
 import { haazriStyles } from './styles';
+import { describeCapture, ShiftCamera } from './ShiftCamera';
+
+type Draft = { stage: 'idle' | 'start' | 'end' | 'review'; start?: ShiftCapture; end?: ShiftCapture };
 
 const MAX_DAYS_AT_ONCE = 62;
 
@@ -38,6 +42,38 @@ export function JobLedger({ store, job, onBack }: { store: HaazriStore; job: Job
   const replacedMoney = supersededIds(money);
   const byId = new Map(money.map(entry => [entry.id, entry]));
   const attendanceById = new Map(attendance.map(entry => [entry.id, entry]));
+  const [draft, setDraft] = useState<Draft>({ stage: 'idle' });
+  const shiftId = useRef(randomUUID());
+
+  async function saveShift(dayType: DayType) {
+    if (!draft.start || !draft.end) return;
+    const start = draft.start;
+    const end = draft.end;
+    await run(async () => {
+      await store.saveShift({ id: shiftId.current, jobId: job.id, dayType, start, end });
+      shiftId.current = randomUUID();
+      setDraft({ stage: 'idle' });
+      setStatus(`Shift saved as ${dayType === 'full' ? 'full day' : 'half day'}, with both photos and GPS.`);
+    }, 'Could not save the shift.');
+  }
+
+  if (draft.stage === 'start' || draft.stage === 'end') {
+    return (
+      <ShiftCamera
+        title={draft.stage === 'start' ? 'Start of shift: take site photo' : 'End of shift: take site photo'}
+        stampLabel={draft.stage === 'start' ? 'Shift start' : 'Shift end'}
+        site={job.worksite}
+        onCaptured={capture => setDraft(current => {
+          if (current.stage === 'start') {
+            // Retaking the start keeps the end photo, if there is one, and goes back to review.
+            return current.end ? { stage: 'review', start: capture, end: current.end } : { stage: 'idle', start: capture };
+          }
+          return { stage: 'review', start: current.start, end: capture };
+        })}
+        onCancel={() => setDraft(current => ({ ...current, stage: current.end ? 'review' : 'idle' }))}
+      />
+    );
+  }
 
   async function run(action: () => Promise<void>, failure: string) {
     try {
@@ -103,6 +139,14 @@ export function JobLedger({ store, job, onBack }: { store: HaazriStore; job: Job
 
       {loaded && (
         <>
+          <ShiftPanel
+            draft={draft}
+            onStart={() => setDraft({ stage: 'start' })}
+            onEnd={() => setDraft(current => ({ ...current, stage: 'end' }))}
+            onRetake={stage => setDraft(current => ({ ...current, stage }))}
+            onSave={dayType => void saveShift(dayType)}
+            onDiscard={() => setDraft({ stage: 'idle' })}
+          />
           <MarkAttendance
             onMark={async (dates, dayType) => {
               await run(async () => {
@@ -188,6 +232,12 @@ export function JobLedger({ store, job, onBack }: { store: HaazriStore; job: Job
                 {original && !entry.removed && (
                   <Text style={haazriStyles.small}>Corrects {original.dayType === 'full' ? 'full day' : 'half day'}.</Text>
                 )}
+                {(entry.start || entry.end) && (
+                  <View style={haazriStyles.photoRow}>
+                    {entry.start && <ShiftPhoto label="Start" capture={entry.start} />}
+                    {entry.end && <ShiftPhoto label="End" capture={entry.end} />}
+                  </View>
+                )}
                 {!replaced && !entry.removed && (
                   <View style={haazriStyles.toggleRow}>
                     <View style={styles.grow}>
@@ -233,6 +283,67 @@ function DateField({ value, onChange, label }: { value: string; onChange: (value
         autoCorrect={false}
       />
       <Button label="›" onPress={() => onChange(addDays(valid ? value : toDateKey(new Date()), 1))} />
+    </View>
+  );
+}
+
+function ShiftPanel({ draft, onStart, onEnd, onRetake, onSave, onDiscard }: {
+  draft: Draft;
+  onStart: () => void;
+  onEnd: () => void;
+  onRetake: (stage: 'start' | 'end') => void;
+  onSave: (dayType: DayType) => void;
+  onDiscard: () => void;
+}) {
+  if (!draft.start) {
+    return (
+      <View style={styles.panel}>
+        <Text style={styles.label}>Start work</Text>
+        <Text style={styles.secondary}>Take a live site photo. The GPS location and time are saved with it.</Text>
+        <Button label="Start shift and take photo" primary onPress={onStart} />
+      </View>
+    );
+  }
+
+  if (!draft.end) {
+    return (
+      <View style={styles.panel}>
+        <Text style={styles.label}>Shift in progress</Text>
+        <ShiftPhoto label="Start" capture={draft.start} />
+        <Text style={styles.secondary}>Take a second photo when the work is finished.</Text>
+        <Button label="End shift and take photo" primary onPress={onEnd} />
+        <Button label="Discard this shift" onPress={onDiscard} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.panel}>
+      <Text style={styles.label}>Review shift</Text>
+      <View style={haazriStyles.photoRow}>
+        <ShiftPhoto label="Start" capture={draft.start} />
+        <ShiftPhoto label="End" capture={draft.end} />
+      </View>
+      <Text style={styles.secondary}>Full day or half day?</Text>
+      <View style={haazriStyles.toggleRow}>
+        <View style={styles.grow}><Button label="Full day" primary onPress={() => onSave('full')} /></View>
+        <View style={styles.grow}><Button label="Half day" primary onPress={() => onSave('half')} /></View>
+      </View>
+      <View style={haazriStyles.toggleRow}>
+        <View style={styles.grow}><Button label="Retake start" onPress={() => onRetake('start')} /></View>
+        <View style={styles.grow}><Button label="Retake end" onPress={() => onRetake('end')} /></View>
+      </View>
+      <Button label="Discard this shift" onPress={onDiscard} />
+    </View>
+  );
+}
+
+function ShiftPhoto({ label, capture }: { label: string; capture: ShiftCapture }) {
+  return (
+    <View style={styles.grow}>
+      <Image source={{ uri: capture.photoUri }} style={haazriStyles.photo} accessibilityLabel={`${label} site photo`} />
+      <Text style={haazriStyles.small}>{label}</Text>
+      <Text style={haazriStyles.small}>{describeCapture(capture)}</Text>
     </View>
   );
 }
@@ -379,6 +490,15 @@ function RecordMoney({ job, correcting, advances, onSave, onCancel }: {
         keyboardType="decimal-pad"
         accessibilityLabel="Amount in rupees"
       />
+      <SpeakButton label="Speak amount" onTranscript={text => {
+        const number = extractNumber(text);
+        if (number) {
+          setAmount(number);
+          setError('');
+        } else {
+          setError('Could not hear an amount. Type it instead.');
+        }
+      }} />
       <DateField value={date} onChange={setDate} label="Date received" />
       {kind === 'payment' && advances.length > 0 && (
         <>

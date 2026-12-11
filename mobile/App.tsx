@@ -140,6 +140,7 @@ export default function App() {
               section={section}
               onSectionChange={openSection}
               accountId={accountId}
+              reliefToken={signedIn ? session?.access_token : undefined}
               onSignOut={signedIn ? signOut : undefined}
               onOpenAccount={supabase && !signedIn ? () => {
                 if (session) useAccount(session);

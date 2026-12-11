@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1760 520" width="1760" height="520">
+  <title>Haazri Hisaab</title>
+  
+  <g transform="translate(60 60) scale(0.390625)">
+    <rect width="1024" height="1024" rx="232" fill="#17392F"/>
+    <g stroke="#F4EFE2" stroke-width="66" stroke-linecap="round">
+      <line x1="338" y1="290" x2="338" y2="734"/>
+      <line x1="458" y1="290" x2="458" y2="734"/>
+      <line x1="578" y1="290" x2="578" y2="734"/>
+      <line x1="698" y1="290" x2="698" y2="734"/>
+    </g>
+    <path d="M236 548 L404 700 L800 320" fill="none" stroke="#17392F" stroke-width="128" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M236 548 L404 700 L800 320" fill="none" stroke="#F8C77A" stroke-width="76" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="520" y="262" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="150" font-weight="700" letter-spacing="-2" fill="#17392F">Haazri Hisaab</text>
+  <text x="524" y="392" font-family="Nirmala UI, Noto Sans Devanagari, Mangal, sans-serif" font-size="92" font-weight="600" fill="#4E6B61">हाज़िरी हिसाब</text>
+</svg>
