@@ -41,7 +41,7 @@ export function managedVoiceRoutes(db, secret) {
       method: 'POST',
       request_id: randomUUID(),
       http_code: 200,
-      response: { data: { session_constants: {
+      response: { http_code: 200, data: { session_constants: {
         ...(candidate ? { reboot_call_id: candidate } : {}),
         reboot_caller_phone: normalizePhone(contact) ?? '',
       } } },
