@@ -13,6 +13,8 @@ export type Job = {
   worksite: string;
   contractor: string;
   dailyRatePaise: number;
+  /** Optional number of days planned for this job. */
+  plannedDays: number | null;
   createdAt: number;
 };
 
@@ -31,7 +33,21 @@ type EntryBase = {
   removed: boolean;
 };
 
-export type AttendanceEntry = EntryBase & { dayType: DayType };
+/** One live photo taken at the start or end of a shift, with GPS and time captured together. */
+export type ShiftCapture = {
+  photoUri: string;
+  latitude: number;
+  longitude: number;
+  accuracy: number;
+  capturedAt: number;
+};
+
+export type AttendanceEntry = EntryBase & {
+  dayType: DayType;
+  /** Photos from the camera flow. Null for days marked without a shift. */
+  start?: ShiftCapture | null;
+  end?: ShiftCapture | null;
+};
 
 export type MoneyEntry = EntryBase & {
   kind: MoneyKind;
@@ -111,6 +127,16 @@ export function parseRupees(input: string): number | null {
   const [whole, fraction = ''] = cleaned.split('.');
   const paise = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
   return Number.isSafeInteger(paise) && paise > 0 ? paise : null;
+}
+
+/**
+ * Takes the first number in a spoken phrase, e.g. "600 rupaye" → "600" or
+ * "1,200.50" → "1200.50". Returns '' when no digits were heard; number words
+ * such as "chhe sau" are not converted yet.
+ */
+export function extractNumber(text: string): string {
+  const match = text.replace(/,/g, '').match(/\d+(\.\d{1,2})?/);
+  return match ? match[0] : '';
 }
 
 /** Formats paise as Indian rupees, e.g. 1560000 → "₹15,600". */
