@@ -22,6 +22,15 @@ export function managedVoiceRoutes(db, secret) {
     ? Buffer.from(`Bearer ${secret}`)
     : undefined;
 
+  // Exotel's setup tester cannot supply dynamic headers. This probe never writes a report.
+  router.post('/relief', (req, res, next) => {
+    if (req.body?.validate_only !== true) return next();
+    res.set('Cache-Control', 'no-store');
+    readRequest(req.body);
+    if (req.body.confirmed !== true) throw new RequestError(400, 'Confirmation is required.');
+    checkedId(req.body.call_id);
+    return res.json({ validated: true, recorded: false });
+  });
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (!db || !expected) throw new RequestError(503, 'Managed voice intake is unavailable.');
