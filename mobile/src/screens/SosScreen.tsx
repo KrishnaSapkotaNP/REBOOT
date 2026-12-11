@@ -6,6 +6,7 @@ import { EmergencyMessageCard } from '../components/EmergencyMessageCard';
 import { HomeWageCard } from '../components/HomeWageCard';
 import type { Section } from '../components/SectionTabs';
 import { HazardHistory } from '../components/HazardHistory';
+import { ReliefProgress } from '../components/ReliefProgress';
 import { ProxyComposer } from '../components/ProxyComposer';
 import { PositionDetails } from '../components/PositionDetails';
 import { Button, Screen, styles } from '../components/ui';
@@ -504,6 +505,7 @@ export function SosScreen({ displayName, section, onSectionChange, accountId, re
             }} />}
           </View>
           {proxyOpen && <ProxyComposer ready={!!store} busy={busy} onSend={message => sendSos('other', message, false)} />}
+          {reliefDeskUrl && reliefToken && <ReliefProgress token={reliefToken} />}
           <Text accessibilityRole="header" style={styles.label}>My SOS and proxy reports</Text>
           {!outgoing.length && <Text style={styles.secondary}>No reports saved on this phone.</Text>}
           {outgoing.map(packet => (

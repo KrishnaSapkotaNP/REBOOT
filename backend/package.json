@@ -1,1 +1,15 @@
-{}
+{
+  "name": "reboot-relief-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "check": "node --check src/server.js && node --check src/routes/relief.js && node --check src/routes/managedVoice.js && node --check src/services/voice.js"
+  },
+  "dependencies": {
+    "dotenv": "^17.2.0",
+    "express": "^5.1.0",
+    "ws": "^8.18.3"
+  }
+}

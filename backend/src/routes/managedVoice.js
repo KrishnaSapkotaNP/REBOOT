@@ -1,0 +1,69 @@
+import { timingSafeEqual } from 'node:crypto';
+import { Router } from 'express';
+import { readRequest, RequestError } from '../services/relief.js';
+
+const platformId = /^[a-z0-9_-]{1,128}$/i;
+
+function checkedId(value) {
+  if (typeof value !== 'string' || !platformId.test(value)) {
+    throw new RequestError(400, 'A valid Exotel call or session ID is required.');
+  }
+  return value;
+}
+
+function normalizePhone(value) {
+  const phone = typeof value === 'string' ? value.trim() : '';
+  return /^\+?\d{7,16}$/.test(phone) ? phone : undefined;
+}
+
+export function managedVoiceRoutes(db, secret) {
+  const router = Router();
+  const expected = typeof secret === 'string' && secret.length >= 32
+    ? Buffer.from(`Bearer ${secret}`)
+    : undefined;
+
+  router.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (!db || !expected) throw new RequestError(503, 'Managed voice intake is unavailable.');
+    const actual = Buffer.from(req.get('authorization') ?? '');
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+      throw new RequestError(401, 'Invalid VoiceBot credentials.');
+    }
+    next();
+  });
+
+  router.post('/session-start', (req, res) => {
+    const body = req.body ?? {};
+    const candidate = [body.metadata?.call_sid, body.external_id, body.session_id]
+      .find(value => typeof value === 'string' && platformId.test(value));
+    const callId = checkedId(candidate);
+    const contact = typeof body.contact_uri === 'string' ? body.contact_uri.replace(/^tel:/i, '') : '';
+    res.json({
+      http_code: 200,
+      response: { data: { session_constants: {
+        reboot_call_id: callId,
+        reboot_caller_phone: normalizePhone(contact) ?? '',
+      } } },
+    });
+  });
+
+  router.post('/relief', async (req, res) => {
+    const input = req.body ?? {};
+    if (input.confirmed !== true) throw new RequestError(400, 'Read the request back and ask the caller to confirm.');
+
+    const externalId = checkedId(input.call_id);
+    // Phone numbers come from the Exotel session variable. The bot should leave it blank when unavailable.
+    const callerPhone = normalizePhone(input.caller_phone);
+    const data = readRequest({
+      category: input.category,
+      location_text: input.location_text,
+      details: input.details,
+    });
+    const saved = await db.createRequest({
+      ...data, source: 'helpline', external_id: externalId, caller_phone: callerPhone,
+    });
+    res.json({ recorded: true, request_id: saved.id, status: saved.status });
+  });
+
+  return router;
+}
