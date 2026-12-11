@@ -1,0 +1,51 @@
+import type { PropsWithChildren } from 'react';
+import { Pressable, ScrollView, StatusBar, StyleSheet, Text } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+export function Screen({ children }: PropsWithChildren) {
+  return (
+    <SafeAreaView style={styles.screen}>
+      <StatusBar barStyle="light-content" />
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Text style={styles.title}>REBOOT</Text>
+        {children}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+export function Button({ label, onPress, disabled, primary }: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  primary?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [primary ? styles.button : styles.outline, (disabled || pressed) && styles.dim]}
+    >
+      <Text style={primary ? styles.buttonText : styles.label}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#101a20' },
+  content: { padding: 22, gap: 15, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  title: { color: '#f8c77a', fontSize: 16, fontWeight: '800', letterSpacing: 3 },
+  heading: { color: '#f4f7f6', fontSize: 27, fontWeight: '800' },
+  secondary: { color: '#afbec2', fontSize: 15, lineHeight: 22 },
+  panel: { backgroundColor: '#1b2930', borderRadius: 16, padding: 16, gap: 12 },
+  label: { color: '#f4f7f6', fontSize: 16, fontWeight: '600' },
+  input: { color: '#f4f7f6', backgroundColor: '#101a20', padding: 14, borderRadius: 10, fontSize: 16 },
+  message: { minHeight: 92, textAlignVertical: 'top' },
+  button: { backgroundColor: '#f8c77a', padding: 14, borderRadius: 10, alignItems: 'center' },
+  buttonText: { color: '#211a12', fontWeight: '800', fontSize: 16 },
+  outline: { borderWidth: 1, borderColor: '#77898f', padding: 14, borderRadius: 10, alignItems: 'center' },
+  dim: { opacity: 0.5 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  grow: { flex: 1 },
+});

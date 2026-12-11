@@ -1,1 +1,108 @@
-{}
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "REBOOT SOS packet",
+  "type": "object",
+  "required": [
+    "version",
+    "id",
+    "createdAt",
+    "message",
+    "hops"
+  ],
+  "properties": {
+    "version": {
+      "enum": [
+        1,
+        2
+      ]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+    },
+    "createdAt": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Unix timestamp in milliseconds"
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "pattern": "\\S"
+    },
+    "hops": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5
+    },
+    "position": {
+      "type": "object",
+      "required": [
+        "latitude",
+        "longitude",
+        "accuracy",
+        "capturedAt"
+      ],
+      "properties": {
+        "latitude": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "longitude": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "accuracy": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "description": "Reported horizontal accuracy in meters"
+        },
+        "capturedAt": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Unix timestamp in milliseconds"
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "message": {
+          "maxLength": 120
+        }
+      },
+      "not": {
+        "required": [
+          "category"
+        ]
+      }
+    },
+    {
+      "required": [
+        "category"
+      ],
+      "properties": {
+        "version": {
+          "const": 2
+        },
+        "category": {
+          "enum": [
+            "medical",
+            "fire",
+            "flood",
+            "trapped",
+            "other"
+          ]
+        }
+      }
+    }
+  ]
+}

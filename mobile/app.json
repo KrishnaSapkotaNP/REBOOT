@@ -1,1 +1,37 @@
-{}
+{
+  "expo": {
+    "name": "REBOOT",
+    "slug": "reboot",
+    "version": "0.1.0",
+    "android": {
+      "package": "com.reboot.mobile",
+      "permissions": [
+        "android.permission.ACCESS_WIFI_STATE",
+        "android.permission.CHANGE_WIFI_STATE",
+        "android.permission.BLUETOOTH",
+        "android.permission.BLUETOOTH_ADMIN",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.BLUETOOTH_ADVERTISE",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.BLUETOOTH_SCAN",
+        "android.permission.NEARBY_WIFI_DEVICES"
+      ]
+    },
+    "plugins": [
+      "expo-nearby-connections",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow REBOOT to check local hazard history and include a location when you choose to share it."
+        }
+      ],
+      "expo-secure-store"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "dd09a639-3a13-4b2b-8f82-3e1bdeae095f"
+      }
+    }
+  }
+}
