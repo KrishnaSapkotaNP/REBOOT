@@ -1,5 +1,5 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
-import { Router } from 'express';
+import { Router, text } from 'express';
 import { readRequest, RequestError } from '../services/relief.js';
 
 const platformId = /^[a-z0-9_-]{1,128}$/i;
@@ -22,6 +22,16 @@ export function managedVoiceRoutes(db, secret) {
     ? Buffer.from(`Bearer ${secret}`)
     : undefined;
 
+  router.post('/relief', text({ type: () => true, limit: '16kb' }), (req, _res, next) => {
+    if (typeof req.body === 'string') {
+      try {
+        req.body = JSON.parse(req.body);
+      } catch {
+        throw new RequestError(400, 'The VoiceBot request body must be valid JSON.');
+      }
+    }
+    next();
+  });
   // Exotel's setup tester cannot supply dynamic headers. This probe never writes a report.
   router.post('/relief', (req, res, next) => {
     if (req.body?.validate_only !== true) return next();
