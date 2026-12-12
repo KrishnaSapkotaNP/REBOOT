@@ -68,6 +68,7 @@ export async function startNearbyRelay(
   }
 
   function connectDiscoveredPeers() {
+    if (!active) return;
     for (const peerId of discovered) {
       const now = Date.now();
       if (peers.has(peerId) || (retryAt.get(peerId) ?? 0) > now) continue;
@@ -84,9 +85,9 @@ export async function startNearbyRelay(
 
   const listeners = [
     nearby.onPeerFound(({ peerId }) => {
-      if (!active || peers.has(peerId) || discovered.has(peerId)) return;
+      if (!active || discovered.has(peerId)) return;
       discovered.add(peerId);
-      retryAt.set(peerId, Date.now() + retryDelay());
+      if (!peers.has(peerId)) retryAt.set(peerId, Date.now() + retryDelay());
     }),
     nearby.onPeerLost(({ peerId }) => {
       discovered.delete(peerId);

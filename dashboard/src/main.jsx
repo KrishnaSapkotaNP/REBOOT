@@ -37,10 +37,62 @@ function SignIn() {
 
 function ProxyReport({ api, onSaved, onCancel }) {
   const id = useRef(null);
+  const location = useRef(null);
+  const details = useRef(null);
+  const recognition = useRef(null);
+  const [listening, setListening] = useState('');
+  const [voiceStatus, setVoiceStatus] = useState('');
+  const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  useEffect(() => () => {
+    const active = recognition.current;
+    recognition.current = null;
+    active?.abort();
+  }, []);
+
+  function dictate(label, field) {
+    if (recognition.current || !Recognition) return;
+    const speech = new Recognition();
+    speech.lang = 'en-IN';
+    recognition.current = speech;
+    setVoiceStatus('Listening…');
+    setListening(label);
+
+    function finish(message) {
+      if (recognition.current !== speech) return;
+      recognition.current = null;
+      setListening('');
+      setVoiceStatus(message);
+    }
+
+    let heard = false;
+    speech.onresult = event => {
+      if (recognition.current !== speech || !field.current) return;
+      const transcript = event.results[0]?.[0]?.transcript?.trim();
+      if (!transcript) return;
+      const input = field.current;
+      input.value = [input.value.trimEnd(), transcript].filter(Boolean).join(' ').slice(0, input.maxLength);
+      heard = true;
+      setVoiceStatus('Review the transcription before saving.');
+    };
+    speech.onerror = event => finish(event.error === 'not-allowed'
+      ? 'Allow the microphone in your browser, or type the report.'
+      : 'Speech recognition is unavailable. You can type the report.');
+    speech.onend = () => finish(heard
+      ? 'Review the transcription before saving.'
+      : 'No speech was captured. Try again or type the report.');
+
+    try {
+      speech.start();
+    } catch {
+      finish('Could not start the microphone. You can type the report.');
+    }
+  }
+
   async function submit(event) {
     event.preventDefault();
+    if (busy || recognition.current) return;
     const data = Object.fromEntries(new FormData(event.currentTarget));
     setBusy(true);
     setError('');
@@ -55,9 +107,15 @@ function ProxyReport({ api, onSaved, onCancel }) {
       <label>Type of help<select name="category" defaultValue="" required><option value="" disabled>Select a category</option>
         {Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
-      <label>Location or landmark<input name="location_text" required maxLength={300} /></label>
-      <label>What does the person need?<textarea name="details" required rows={3} maxLength={600} /></label>
-      <div className="actions"><button disabled={busy}>Save report</button>
+      <label>Location or landmark<input ref={location} name="location_text" required maxLength={300} /></label>
+      <label>What does the person need?<textarea ref={details} name="details" required rows={3} maxLength={600} /></label>
+      {Recognition && <div className="actions" role="group" aria-label="Voice dictation">
+        <button type="button" className="secondary" onClick={() => dictate('location', location)} disabled={busy || !!listening}>Dictate location</button>
+        <button type="button" className="secondary" onClick={() => dictate('details', details)} disabled={busy || !!listening}>Dictate request</button>
+        {listening && <button type="button" className="secondary" onClick={() => recognition.current?.stop()}>Stop dictation</button>}
+      </div>}
+      {voiceStatus && <p role="status">{voiceStatus}</p>}
+      <div className="actions"><button disabled={busy || !!listening}>Save report</button>
         <button type="button" className="secondary" onClick={onCancel} disabled={busy}>Cancel</button></div>
       {error && <p role="alert" className="error">{error}</p>}
     </form>
