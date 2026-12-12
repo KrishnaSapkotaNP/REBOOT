@@ -70,3 +70,9 @@ All routes below use `/api/relief` and require a Supabase bearer access token be
 | `PATCH /requests/:id/status` | Assigned volunteer advances to `in_progress` or `resolved` |
 
 Exotel and Realtime integration references are available in the [Exotel Voicebot applet guide](https://support.exotel.com/support/solutions/articles/3000108630-working-with-the-stream-and-voicebot-applet) and [OpenAI Realtime conversation guide](https://developers.openai.com/api/docs/guides/realtime-conversations).
+
+## Livelihood recovery
+
+Run `database/livelihood.sql` after the base schema. Signed-in app users open **Relief & recovery → Get back to work** to request a tool or supplies and track their own requests. In the web desk, coordinators open **Livelihood requests**, verify the request, and mark it dispatched when the supplies are sent.
+
+The app uses `GET` and `POST /api/relief/livelihood/requests`. A submission contains a client UUID `id`, `occupation`, `item`, `location_text`, and `details`. Retrying the same submission returns the original request. The coordinator uses `GET /api/relief/livelihood/queue` and `PATCH /api/relief/livelihood/queue/:owner/:id/status`. The server enforces `submitted → verified → dispatched`. Both clients need an internet connection to sync these requests.

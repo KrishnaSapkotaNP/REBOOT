@@ -13,7 +13,7 @@ export function requireId(value) {
   return value.toLowerCase();
 }
 
-function requiredText(input, limit, label) {
+export function requiredText(input, limit, label) {
   const value = typeof input === 'string' ? input.trim() : '';
   if (!value || Array.from(value).length > limit) throw new RequestError(400, `${label} must be 1–${limit} characters.`);
   return value;

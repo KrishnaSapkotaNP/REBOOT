@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { livelihoodRoutes } from './routes/livelihood.js';
 import { reliefRoutes } from './routes/relief.js';
 import { managedVoiceRoutes } from './routes/managedVoice.js';
 import { RequestError } from './services/relief.js';
@@ -15,6 +16,7 @@ export function createApp(db, { managedVoiceSecret } = {}) {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '16kb' }));
   app.get('/api/health', (_req, res) => res.json({ ok: true, databaseConfigured: !!db }));
+  app.use('/api/relief/livelihood', livelihoodRoutes(db));
   app.use('/api/relief', reliefRoutes(db));
   app.use('/api/voice/exotel', managedVoiceRoutes(db, managedVoiceSecret));
   app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found.' }));

@@ -6,6 +6,7 @@ import { EmergencyMessageCard } from '../components/EmergencyMessageCard';
 import { HomeWageCard } from '../components/HomeWageCard';
 import type { Section } from '../components/SectionTabs';
 import { HazardHistory } from '../components/HazardHistory';
+import { LivelihoodRequests } from '../components/LivelihoodRequests';
 import { ReliefProgress } from '../components/ReliefProgress';
 import { ProxyComposer } from '../components/ProxyComposer';
 import { PositionDetails } from '../components/PositionDetails';
@@ -16,7 +17,7 @@ import { startNearbyRelay } from '../mesh/NearbyRelay';
 import { MAX_AGE_MS, isReceipt, isSosPacket, type EmergencyCategory, type MeshPacket, type SosPacket } from '../mesh/PacketVerifier';
 import { simulateRelay } from '../mesh/RelayDemo';
 import { requestLocation } from '../services/deviceLocation';
-import { callHelpline, forwardProxyReport, helplineNumber, readProxyMessage, reliefDeskUrl } from '../services/reliefDesk';
+import { callHelpline, forwardProxyReport, helplineNumber, readProxyMessage, reliefDeskUrl, reliefWebUrl } from '../services/reliefDesk';
 import { lookupIndiaHazards, type HazardLookup } from '../services/indiaHazards';
 import {
   distanceMeters, isRecentPosition, type PositionFix,
@@ -500,12 +501,23 @@ export function SosScreen({ displayName, section, onSectionChange, accountId, re
             {helplineNumber && <Button label="Call REBOOT helpline" onPress={() => void dialHelpline()} />}
             <Button label={proxyOpen ? 'Close proxy report' : 'Report for someone else'}
               onPress={() => setProxyOpen(!proxyOpen)} disabled={busy} />
-            {reliefDeskUrl && <Button label="Open staff relief desk" onPress={() => {
-              void Linking.openURL(reliefDeskUrl).catch(() => setStatus('Could not open the relief desk.'));
+            {reliefWebUrl && <Button label="Open staff relief desk" onPress={() => {
+              void Linking.openURL(reliefWebUrl).catch(() => setStatus('Could not open the relief desk.'));
             }} />}
           </View>
           {proxyOpen && <ProxyComposer ready={!!store} busy={busy} onSend={message => sendSos('other', message, false)} />}
-          {reliefDeskUrl && reliefToken && <ReliefProgress token={reliefToken} />}
+          {reliefDeskUrl && reliefToken && <LivelihoodRequests key={`livelihood-${accountId}`} token={reliefToken} />}
+          {reliefDeskUrl && !reliefToken && onOpenAccount && (
+            <View style={styles.panel}>
+              <Text accessibilityRole="header" style={styles.label}>Get back to work</Text>
+              <Text style={styles.secondary}>Sign in to request work supplies and track their status.</Text>
+              <Button label="Sign in for work supply requests" onPress={onOpenAccount} disabled={busy} />
+            </View>
+          )}
+          {reliefDeskUrl && reliefToken && <ReliefProgress key={accountId} token={reliefToken} />}
+          {reliefDeskUrl && !reliefToken && onOpenAccount && (
+            <Button label="Staff sign-in for relief assignments" onPress={onOpenAccount} disabled={busy} />
+          )}
           <Text accessibilityRole="header" style={styles.label}>My SOS and proxy reports</Text>
           {!outgoing.length && <Text style={styles.secondary}>No reports saved on this phone.</Text>}
           {outgoing.map(packet => (

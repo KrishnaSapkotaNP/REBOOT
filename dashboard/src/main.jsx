@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
 import './style.css';
+import { LivelihoodQueue } from './LivelihoodQueue';
 
 const { VITE_SUPABASE_URL: url, VITE_SUPABASE_PUBLISHABLE_KEY: key } = import.meta.env;
 const auth = url && key ? createClient(url, key).auth : null;
@@ -126,9 +127,13 @@ function Desk({ session }) {
   const [staff, setStaff] = useState();
   const [rows, setRows] = useState([]);
   const [selected, setSelected] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [lastSync, setLastSync] = useState(null);
   const [status, setStatus] = useState('');
   const [locationStatus, setLocationStatus] = useState('');
   const [proxy, setProxy] = useState(false);
+  const [showLivelihood, setShowLivelihood] = useState(false);
   const revision = useRef(0);
   const api = useCallback(async (path, method = 'GET', body, signal) => {
     const response = await fetch(`/api/relief${path}`, {
@@ -143,7 +148,7 @@ function Desk({ session }) {
     const current = ++revision.current;
     try {
       const data = await api('/requests', 'GET', undefined, signal);
-      if (!signal?.aborted && current === revision.current) { setRows(data); setStatus(''); }
+      if (!signal?.aborted && current === revision.current) { setRows(data); setLastSync(new Date()); setStatus(''); }
     } catch (error) { if (!signal?.aborted && current === revision.current) setStatus(error.message); }
   }, [api]);
   useEffect(() => {
@@ -175,7 +180,12 @@ function Desk({ session }) {
       enableHighAccuracy: true, maximumAge: 0, timeout: 15_000,
     });
   }
-  const row = rows.find(item => item.id === selected) ?? rows[0];
+  const query = search.trim().toLowerCase();
+  const matching = rows.filter(item =>
+    [categories[item.category], item.location_text, item.details].some(value => value?.toLowerCase().includes(query))
+  );
+  const visible = filter === 'all' ? matching : matching.filter(item => item.status === filter);
+  const row = visible.find(item => item.id === selected) ?? visible[0];
   return <>
     <header className="top"><div><h1>REBOOT Relief Desk</h1>{staff && <p>{staff.display_name} · {staff.role}</p>}</div>
       <button className="secondary" onClick={() => void auth.signOut()}>Sign out</button></header>
@@ -186,15 +196,34 @@ function Desk({ session }) {
         <div className="actions">
           <button onClick={() => setProxy(!proxy)}>{proxy ? 'Close proxy report' : 'New proxy report'}</button>
           <button className="secondary" onClick={() => void refresh()}>Refresh</button>
+          {staff.role === 'coordinator' && (
+            <button className="secondary" aria-expanded={showLivelihood} onClick={() => setShowLivelihood(!showLivelihood)}>
+              {showLivelihood ? 'Hide livelihood requests' : 'Livelihood requests'}
+            </button>
+          )}
           {staff.role === 'volunteer' && <button className="secondary" onClick={shareLocation}>Share my location</button>}
         </div>
+        <p className="muted">{status ? 'Sync interrupted' : lastSync ? <>Last synced {lastSync.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</> : 'Syncing requests…'}</p>
         {locationStatus && <p role="status">{locationStatus}</p>}
-        {proxy && <ProxyReport api={api} onCancel={() => setProxy(false)} onSaved={saved => { update(saved); setProxy(false); }} />}
+        {proxy && <ProxyReport api={api} onCancel={() => setProxy(false)} onSaved={saved => { update(saved); setFilter('all'); setSearch(''); setProxy(false); }} />}
+        {staff.role === 'coordinator' && showLivelihood && <LivelihoodQueue api={api} />}
         <div className="workspace">
           <section className="card">
             <h2>{staff.role === 'coordinator' ? 'Relief requests' : 'My assignments and reports'}</h2>
-            {!rows.length && <p className="muted">No requests yet.</p>}
-            {rows.map(item => <button key={item.id} className="request" aria-pressed={row?.id === item.id} onClick={() => setSelected(item.id)}>
+            <label>Search requests
+              <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Location, category or details" />
+            </label>
+            <div className="filters" role="group" aria-label="Filter requests by status">
+              {Object.entries({ all: 'All', ...statuses }).map(([value, label]) =>
+                <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>
+                  {label} <span>{value === 'all' ? matching.length : matching.filter(item => item.status === value).length}</span>
+                </button>
+              )}
+            </div>
+            {!visible.length && <p className="muted" role="status">
+              {status && !lastSync ? 'Requests are unavailable.' : !lastSync ? 'Loading requests…' : rows.length ? 'No requests match your filters.' : 'No requests yet.'}
+            </p>}
+            {visible.map(item => <button key={item.id} className="request" aria-pressed={row?.id === item.id} onClick={() => setSelected(item.id)}>
               <span><strong>{categories[item.category]}</strong><small>{item.location_text}</small></span>
               <b className={`pill ${item.status}`}>{statuses[item.status]}</b>
             </button>)}

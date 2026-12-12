@@ -1,21 +1,32 @@
-import {
-  ExpoSpeechRecognitionModule,
-  useSpeechRecognitionEvent,
-} from 'expo-speech-recognition';
+import { requireOptionalNativeModule } from 'expo';
 import { useEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { Button, styles } from '../components/ui';
 import { haazriStyles } from './styles';
 
 /** Language used for recognition. Hindi covers most Hinglish speech in the pilot. */
 const SPEECH_LANGUAGE = 'hi-IN';
 
+type SpeechRecognition = typeof import('expo-speech-recognition');
+type SpeakButtonProps = { label: string; onTranscript: (text: string) => void };
+
+// The package eagerly loads its native module. Older development builds may lack it.
+const speechRecognition = Platform.OS === 'web' || requireOptionalNativeModule('ExpoSpeechRecognition')
+  ? require('expo-speech-recognition') as SpeechRecognition
+  : null;
+
+export function SpeakButton(props: SpeakButtonProps) {
+  if (!speechRecognition) return null;
+  return <SpeechInput {...props} speech={speechRecognition} />;
+}
+
 /**
  * Tap to speak, then the recognised text is handed back once. The caller puts
  * it into a field, and the worker still confirms before anything is saved.
  * Only one Speak button listens at a time.
  */
-export function SpeakButton({ label, onTranscript }: { label: string; onTranscript: (text: string) => void }) {
+function SpeechInput({ label, onTranscript, speech }: SpeakButtonProps & { speech: SpeechRecognition }) {
+  const { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } = speech;
   const [listening, setListening] = useState(false);
   const [message, setMessage] = useState('');
   const [partial, setPartial] = useState('');

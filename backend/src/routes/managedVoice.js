@@ -44,8 +44,20 @@ export function managedVoiceRoutes(db, secret) {
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (!db || !expected) throw new RequestError(503, 'Managed voice intake is unavailable.');
-    const actual = Buffer.from(req.get('authorization') ?? '');
+    const authorization = req.get('authorization') ?? '';
+    const actual = Buffer.from(authorization);
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+      if (req.method === 'POST' && req.path === '/relief') {
+        console.warn('Exotel relief authentication rejected', {
+          authorizationPresent: !!authorization,
+          bearerScheme: /^Bearer /i.test(authorization),
+          jsonContentType: !!req.is('application/json'),
+          bodyObject: !!req.body && typeof req.body === 'object' && !Array.isArray(req.body),
+          callIdPresent: typeof req.body?.call_id === 'string',
+          validationFlagType: typeof req.body?.validate_only,
+          validationFlagTrue: req.body?.validate_only === true,
+        });
+      }
       throw new RequestError(401, 'Invalid VoiceBot credentials.');
     }
     next();

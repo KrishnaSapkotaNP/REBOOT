@@ -37,3 +37,8 @@ input,textarea,select { font: inherit; width: 100%; border-radius: 7px; border: 
 .assignment { padding-top: .9rem; border-top: 1px solid #3a4f69; }
 @media(max-width:720px) { .workspace { grid-template-columns: 1fr; } }
 
+
+.filters { display: flex; flex-wrap: wrap; gap: .45rem; }
+.filters button { background: #213249; color: #eef4ff; border-color: #39516e; font-size: .85rem; }
+.filters button[aria-pressed=true] { background: #1b3a46; border-color: #62ddca; }
+.filters button span { margin-left: .2rem; color: #b7efdf; }
