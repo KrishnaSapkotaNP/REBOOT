@@ -25,7 +25,8 @@ export async function startNearbyRelay(
     throw new Error('Use the REBOOT Android development build for nearby relay.');
   });
   const peers = new Set<string>();
-  const pending = new Set<string>();
+  const discovered = new Set<string>();
+  const retryAt = new Map<string, number>();
   const sending = new Set<string>();
   const mesh = new MeshManager(store);
   let active = true;
@@ -62,25 +63,53 @@ export async function startNearbyRelay(
     return results.filter(result => result.status === 'fulfilled').length;
   }
 
+  function retryDelay() {
+    return 1_000 + Math.floor(Math.random() * 2_000);
+  }
+
+  function connectDiscoveredPeers() {
+    for (const peerId of discovered) {
+      const now = Date.now();
+      if (peers.has(peerId) || (retryAt.get(peerId) ?? 0) > now) continue;
+
+      // The Android module reports when the request was sent. Some failed
+      // handshakes are only logged natively, so retry if none completes.
+      const deadline = now + 12_000 + retryDelay();
+      retryAt.set(peerId, deadline);
+      void nearby.requestConnection(peerId).catch(() => {
+        if (active && retryAt.get(peerId) === deadline) retryAt.set(peerId, Date.now() + retryDelay());
+      });
+    }
+  }
+
   const listeners = [
     nearby.onPeerFound(({ peerId }) => {
-      if (!active || peers.has(peerId) || pending.has(peerId)) return;
-      pending.add(peerId);
-      void nearby.requestConnection(peerId).catch(() => pending.delete(peerId));
+      if (!active || peers.has(peerId) || discovered.has(peerId)) return;
+      discovered.add(peerId);
+      retryAt.set(peerId, Date.now() + retryDelay());
     }),
-    nearby.onPeerLost(({ peerId }) => pending.delete(peerId)),
+    nearby.onPeerLost(({ peerId }) => {
+      discovered.delete(peerId);
+      retryAt.delete(peerId);
+    }),
     nearby.onInvitationReceived(({ peerId }) => {
-      if (active) void nearby.acceptConnection(peerId).catch(() => pending.delete(peerId));
+      if (!active) return;
+      const deadline = Date.now() + 12_000 + retryDelay();
+      if (discovered.has(peerId)) retryAt.set(peerId, deadline);
+      void nearby.acceptConnection(peerId).catch(() => {
+        if (active && retryAt.get(peerId) === deadline) retryAt.set(peerId, Date.now() + retryDelay());
+      });
     }),
     nearby.onConnected(({ peerId }) => {
       if (!active) return;
-      pending.delete(peerId);
+      retryAt.delete(peerId);
       peers.add(peerId);
       onPeersChange([...peers]);
       void flush();
     }),
     nearby.onDisconnected(({ peerId }) => {
-      pending.delete(peerId);
+      if (discovered.has(peerId)) retryAt.set(peerId, Date.now() + retryDelay());
+      else retryAt.delete(peerId);
       peers.delete(peerId);
       onPeersChange([...peers]);
     }),
@@ -104,11 +133,13 @@ export async function startNearbyRelay(
   ];
 
   let retryTimer: ReturnType<typeof setInterval> | undefined;
+  let connectionTimer: ReturnType<typeof setInterval> | undefined;
 
   async function stop() {
     if (!active) return;
     active = false;
     clearInterval(retryTimer);
+    clearInterval(connectionTimer);
     listeners.forEach(unsubscribe => unsubscribe());
     await Promise.allSettled([nearby.stopDiscovery(), nearby.stopAdvertise()]);
     await nearby.disconnect();
@@ -117,6 +148,7 @@ export async function startNearbyRelay(
   try {
     await nearby.startAdvertise('REBOOT', nearby.Strategy.P2P_CLUSTER);
     await nearby.startDiscovery('REBOOT', nearby.Strategy.P2P_CLUSTER);
+    connectionTimer = setInterval(connectDiscoveredPeers, 1_000);
     retryTimer = setInterval(() => void flush(), 20_000);
   } catch (error) {
     await stop().catch(() => undefined);
